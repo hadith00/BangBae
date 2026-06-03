@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+
+<html lang="ko">
+
+<head>
+
+<meta charset="UTF-8">
+
+<title>투표 캘린더</title>
+
+
+
+<link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.css" rel="stylesheet"/>
+
+
+
+<style>
+
+body { font-family: Arial; padding:20px; }
+
+input, select { padding:8px; margin-right:10px; }
+
+button { padding:8px 12px; }
+
+
+
+#calendar {
+
+  margin-top:20px;
+
+}
+
+</style>
+
+</head>
+
+
+
+<body>
+
+
+
+<h2>투표</h2>
+
+
+
+<input id="dongInput" placeholder="동 (예:120)">
+
+<input id="hoInput" placeholder="호 (예:1002)">
+
+
+
+<select id="dateSelect"></select>
+
+
+
+<button onclick="submitVote()">투표</button>
+
+<button onclick="resetVotes()">초기화</button>
+
+
+
+<div id="calendar"></div>
+
+
+
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+
+
+
+<script>
+
+
+
+// ✅ 공휴일
+
+const holidays_2026 = ['09-24','09-25','09-26','10-03','10-05','10-09'];
+
+
+
+const startDate = new Date('2026-09-01');
+
+const endDate = new Date('2026-11-15');
+
+
+
+// ✅ 저장 구조
+
+let voteData = JSON.parse(localStorage.getItem('voteData_2026')) || {};
+
+let voteDetail = JSON.parse(localStorage.getItem('voteDetail_2026')) || {};
+
+let voters = JSON.parse(localStorage.getItem('voters_2026')) || {};
+
+
+
+let selectableDates = [];
+
+
+
+const selectEl = document.getElementById('dateSelect');
+
+
+
+// ✅ 숫자만
+
+function normalizeNumber(v){
+
+  return String(v).replace(/\D/g,'');
+
+}
+
+
+
+// ✅ 날짜 생성
+
+function initDates(){
+
+  selectableDates = [];
+
+
+
+  for(let d=new Date(startDate); d<=endDate; d.setDate(d.getDate()+1)){
+
+    const day = d.getDay();
+
+    if(day===0 || day===6) continue;
+
+
+
+    const m = String(d.getMonth()+1).padStart(2,'0');
+
+    const dt = String(d.getDate()).padStart(2,'0');
+
+    const mmdd = `${m}-${dt}`;
+
+    const full = `2026-${m}-${dt}`;
+
+
+
+    if(holidays_2026.includes(mmdd)) continue;
+
+
+
+    selectableDates.push(full);
+
+
+
+    if(voteData[full]==null) voteData[full]=0;
+
+    if(voteDetail[full]==null) voteDetail[full]=[];
+
+  }
+
+
+
+  save();
+
+}
+
+
+
+// ✅ select 채우기
+
+function populate(){
+
+  selectEl.innerHTML="";
+
+  selectableDates.forEach(d=>{
+
+    let o=document.createElement('option');
+
+    o.value=d;
+
+    o.textContent=d;
+
+    selectEl.appendChild(o);
+
+  });
+
+}
+
+
+
+// ✅ 저장
+
+function save(){
+
+  localStorage.setItem('voteData_2026', JSON.stringify(voteData));
+
+  localStorage.setItem('voteDetail_2026', JSON.stringify(voteDetail));
+
+  localStorage.setItem('voters_2026', JSON.stringify(voters));
+
+}
+
+
+
+// ✅ 투표
+
+function submitVote(){
+
+
+
+  const dong = normalizeNumber(document.getElementById('dongInput').value);
+
+  const ho = normalizeNumber(document.getElementById('hoInput').value);
+
+
+
+  if(!dong || !ho){
+
+    alert('동/호 입력하세요');
+
+    return;
+
+  }
+
+
+
+  const key = `${dong}-${ho}`;
+
+
+
+  if(voters[key]){
+
+    alert('이미 투표했습니다');
+
+    return;
+
+  }
+
+
+
+  const date = selectEl.value;
+
+
+
+  voteData[date] += 1;
+
+  voteDetail[date].push(key);   // ✅ 추가!!!
+
+
+
+  voters[key] = date;
+
+
+
+  save();
+
+  updateCalendar();
+
+
+
+  alert(`${key} 투표 완료`);
+
+}
+
+
+
+// ✅ 초기화
+
+function resetVotes(){
+
+  selectableDates.forEach(d=>{
+
+    voteData[d]=0;
+
+    voteDetail[d]=[];
+
+  });
+
+
+
+  voters = {};
+
+  save();
+
+
+
+  updateCalendar();
+
+}
+
+
+
+// ✅ 캘린더
+
+let calendar;
+
+
+
+function updateCalendar(){
+
+
+
+  const events = [];
+
+
+
+  for(const date of selectableDates){
+
+
+
+    const count = voteData[date];
+
+    if(count>0){
+
+
+
+      const detail = voteDetail[date].join('<br>');
+
+
+
+      events.push({
+
+        title: `👍 ${count}표`,
+
+        start: date,
+
+        allDay:true,
+
+        backgroundColor:'#28a745',
+
+
+
+        // ✅ 상세 표시
+
+        extendedProps: {
+
+          detail: detail
+
+        }
+
+      });
+
+    }
+
+  }
+
+
+
+  calendar.removeAllEvents();
+
+  calendar.addEventSource(events);
+
+}
+
+
+
+// ✅ 내용 커스터마이징
+
+function eventContent(arg){
+
+
+
+  const detail = arg.event.extendedProps.detail;
+
+
+
+  return {
+
+    html: `
+
+      <div style="font-size:12px;">
+
+        <b>${arg.event.title}</b><br>
+
+        ${detail}
+
+      </div>
+
+    `
+
+  };
+
+}
+
+
+
+// ✅ 초기 실행
+
+document.addEventListener('DOMContentLoaded', ()=>{
+
+
+
+  initDates();
+
+  populate();
+
+
+
+  calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
+
+    initialView:'dayGridMonth',
+
+    initialDate:'2026-09-01',
+
+    locale:'ko',
+
+    eventContent:eventContent
+
+  });
+
+
+
+  calendar.render();
+
+  updateCalendar();
+
+});
+
+
+
+</script>
+
+
+
+</body>
+
+</html>
+
+``
